@@ -80,6 +80,16 @@ const Hero = () => {
   const [activeChapter, setActiveChapter] = useState(0)
   const [videoReady, setVideoReady]       = useState(false)
 
+  const targetTimeRef = useRef(0)
+
+  const seekToTarget = () => {
+    const video = videoRef.current
+    if (!video) return
+    if (!video.seeking && Math.abs(video.currentTime - targetTimeRef.current) > 0.01) {
+      video.currentTime = targetTimeRef.current
+    }
+  }
+
   // ─── Chapter transition ───────────────────────────────────────────────────
   const prevChapter = useRef(-1)
   const transitionChapter = (idx) => {
@@ -124,8 +134,11 @@ const Hero = () => {
     if (!video) return
 
     const onReady = () => setTimeout(() => setVideoReady(true), 1000)
-        video.addEventListener('loadedmetadata', onReady)
+    video.addEventListener('loadedmetadata', onReady)
     if (video.readyState >= 1) onReady()
+
+    const handleSeeked = () => seekToTarget()
+    video.addEventListener('seeked', handleSeeked)
 
     // Initial chapter text
     const ch0 = CHAPTERS[0]
@@ -134,7 +147,10 @@ const Hero = () => {
     if (bodyRef.current)     bodyRef.current.textContent     = ch0.body
     if (sigilRef.current)    sigilRef.current.textContent    = ch0.sigil
 
-    return () => video.removeEventListener('loadedmetadata', onReady)
+    return () => {
+      video.removeEventListener('loadedmetadata', onReady)
+      video.removeEventListener('seeked', handleSeeked)
+    }
   }, [])
 
   // ─── GSAP ScrollTrigger ───────────────────────────────────────────────────
@@ -159,34 +175,33 @@ const Hero = () => {
 
     // Main scrub timeline — drives video time + rune bar
     const scrubTl = gsap.timeline({
+      onUpdate: () => {
+        const progress = scrubTl.progress()
+        const t = progress * duration
+        
+        targetTimeRef.current = t
+        seekToTarget()
+
+        // progress bar
+        if (progressRef.current) {
+          progressRef.current.style.width = `${progress * 100}%`
+        }
+
+        // chapter detection
+        const idx = CHAPTERS.findIndex(c => progress >= c.progress[0] && progress < c.progress[1])
+        transitionChapter(idx === -1 ? CHAPTERS.length - 1 : idx)
+
+        // vignette intensity
+        const vinInt = 0.55 + Math.sin(progress * Math.PI) * 0.2
+        if (vignetteRef.current) {
+          vignetteRef.current.style.opacity = String(vinInt)
+        }
+      },
       scrollTrigger: {
         trigger: containerRef.current,
         start:   'top top',
         end:     `+=${scrollHeight}`,
         scrub:   1.2,
-        onUpdate: (self) => {
-          // video scrub
-          const t = self.progress * duration
-          if (Math.abs(video.currentTime - t) > 0.04) {
-            video.currentTime = t
-          }
-
-          // progress bar
-          if (progressRef.current) {
-            progressRef.current.style.width = `${self.progress * 100}%`
-          }
-
-          // chapter detection
-          const p = self.progress
-          const idx = CHAPTERS.findIndex(c => p >= c.progress[0] && p < c.progress[1])
-          transitionChapter(idx === -1 ? CHAPTERS.length - 1 : idx)
-
-          // vignette intensity
-          const vinInt = 0.55 + Math.sin(p * Math.PI) * 0.2
-          if (vignetteRef.current) {
-            vignetteRef.current.style.opacity = String(vinInt)
-          }
-        },
       },
     })
 

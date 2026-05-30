@@ -99,6 +99,7 @@ const HouseCard = ({ house, index }) => {
   const sigilRef  = useRef(null)
   const [hovered, setHovered] = useState(false)
   const [imgError, setImgError] = useState(false)
+  const rectRef = useRef(null)
 
   // Staggered entrance via IntersectionObserver
   useEffect(() => {
@@ -119,7 +120,11 @@ const HouseCard = ({ house, index }) => {
 
   // Sigil tilt on hover
   const handleMouseMove = (e) => {
-    const rect = cardRef.current.getBoundingClientRect()
+    if (!rectRef.current && cardRef.current) {
+      rectRef.current = cardRef.current.getBoundingClientRect()
+    }
+    const rect = rectRef.current
+    if (!rect) return
     const x = ((e.clientX - rect.left) / rect.width  - 0.5) * 14
     const y = ((e.clientY - rect.top)  / rect.height - 0.5) * 14
     if (sigilRef.current) {
@@ -129,6 +134,7 @@ const HouseCard = ({ house, index }) => {
   const handleMouseLeave = () => {
     if (sigilRef.current) sigilRef.current.style.transform = ''
     setHovered(false)
+    rectRef.current = null
   }
 
   return (
